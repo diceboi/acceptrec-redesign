@@ -12,79 +12,47 @@ import {
   IconCheck,
   IconFilter,
   IconChevronDown,
-  IconSparkles,
   IconArrowRight,
   IconBolt,
 } from "@tabler/icons-react";
-
-// ─── Helpers ───────────────────────────────────────────────────────────────
-
-/** Strip HTML tags and decode common entities */
-function stripHtml(html) {
-  if (!html) return "";
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&#8211;/g, "–")
-    .replace(/&#8212;/g, "—")
-    .replace(/&#8216;/g, "'")
-    .replace(/&#8217;/g, "'")
-    .replace(/&#8220;/g, '"')
-    .replace(/&#8221;/g, '"')
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** Extract bullet-point text from HTML list items */
-function extractListItems(html) {
-  if (!html) return [];
-  // Extract <li> content
-  const liMatches = html.match(/<li[^>]*>([\s\S]*?)<\/li>/gi) || [];
-  if (liMatches.length > 0) {
-    return liMatches
-      .map((li) => stripHtml(li))
-      .filter(Boolean)
-      .slice(0, 4);
-  }
-  // Fallback: strip all tags and split by newlines
-  return stripHtml(html)
-    .split(/[•\n]/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 3)
-    .slice(0, 4);
-}
+import {
+  buildWhatsAppApplyUrl,
+  extractListItems,
+  getJobPath,
+  stripHtml,
+} from "@/lib/job-utils";
 
 // ─── Job Card ──────────────────────────────────────────────────────────────
 
 function JobCard({ job, index }) {
   const cleanShift = stripHtml(job.shift);
   const cleanLocation = stripHtml(job.location);
-
-  const whatsappMsg = encodeURIComponent(
-    `Hi Accept Recruitment ${cleanLocation}! I'm interested in applying for:\n\nJob: ${job.title}\nRef: ${job.ref || "N/A"}\nLocation: ${cleanLocation}\nPay: ${job.pay}\nShift: ${cleanShift}\n\nCan you tell me more about this role?`,
-  );
+  const jobHref = getJobPath(job);
+  const whatsappUrl = buildWhatsAppApplyUrl(job);
 
   // Parse requirements: prefer requiredSkills HTML, fallback to shortDescription
   const requirements = job.requiredSkills
-    ? extractListItems(job.requiredSkills)
+    ? extractListItems(job.requiredSkills, 4)
     : job.shortDescription
       ? [stripHtml(job.shortDescription)].filter(Boolean)
       : [];
 
   return (
-    <motion.div
+    <motion.article
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
       transition={{ delay: index * 0.03 }}
-      className="glass-card rounded-2xl p-8 hover:border-teal-5/30 transition-all duration-300 hover:teal-glow-sm group flex flex-col"
+      className="relative glass-card rounded-2xl p-8 hover:border-teal-5/30 transition-all duration-300 hover:teal-glow-sm group flex flex-col cursor-pointer"
     >
       <div className="mb-6">
         <h3 className="text-white text-xl font-semibold tracking-tight mb-3 group-hover:text-teal-4 transition-colors">
-          {job.title}
+          <Link
+            href={jobHref}
+            className="after:absolute after:inset-0 focus:outline-none focus-visible:underline"
+          >
+            {job.title}
+          </Link>
         </h3>
         <div className="flex flex-wrap gap-3">
           {job.ref && (
@@ -94,13 +62,13 @@ function JobCard({ job, index }) {
           )}
           {cleanLocation && (
             <span className="inline-flex items-center gap-1.5 text-[#8B98AB] text-xs font-semibold uppercase tracking-widest">
-              <IconMapPin size={14} className="text-teal-5" />
+              <IconMapPin size={14} className="text-teal-5" aria-hidden="true" />
               {cleanLocation}
             </span>
           )}
           {cleanShift && (
             <span className="inline-flex items-center gap-1.5 text-[#8B98AB] text-xs font-semibold uppercase tracking-widest">
-              <IconClock size={14} className="text-teal-5" />
+              <IconClock size={14} className="text-teal-5" aria-hidden="true" />
               {cleanShift}
             </span>
           )}
@@ -110,14 +78,14 @@ function JobCard({ job, index }) {
       <div className="flex items-center gap-4 mb-6 pb-6 border-b border-white/5">
         {job.pay && (
           <div className="flex items-center gap-2">
-            <IconCurrencyPound size={18} className="text-teal-5" />
+            <IconCurrencyPound size={18} className="text-teal-5" aria-hidden="true" />
             <span className="text-white text-2xl font-semibold tracking-tight">
               {job.pay.replace("£", "")}
             </span>
           </div>
         )}
         <div className="flex items-center gap-2 ml-auto">
-          <IconUsers size={16} className="text-[#8B98AB]/50" />
+          <IconUsers size={16} className="text-[#8B98AB]/50" aria-hidden="true" />
           <span className="text-[#8B98AB] text-sm font-semibold">
             {job.positions} {job.positions === 1 ? "position" : "positions"}
           </span>
@@ -125,30 +93,44 @@ function JobCard({ job, index }) {
       </div>
 
       {requirements.length > 0 && (
-        <div className="space-y-2.5 mb-8 flex-grow">
+        <ul className="space-y-2.5 mb-6 flex-grow">
           {requirements.map((req, i) => (
-            <div key={i} className="flex items-start gap-3">
+            <li key={i} className="flex items-start gap-3">
               <IconCheck
                 size={16}
                 className="text-teal-5 shrink-0 mt-0.5"
                 strokeWidth={3}
+                aria-hidden="true"
               />
               <span className="text-[#8B98AB] text-sm font-medium">{req}</span>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      <a
-        href={`https://wa.me/${job.whatsappNumber}?text=${whatsappMsg}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="w-full flex items-center justify-center gap-3 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-5 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/10 mt-auto"
-      >
-        <IconBrandWhatsapp size={18} />
-        Apply via WhatsApp
-      </a>
-    </motion.div>
+      <div className="mt-auto space-y-3 pt-2">
+        <div
+          aria-hidden="true"
+          className="w-full flex items-center justify-center gap-2 rounded-full border border-teal-5/30 bg-teal-5/10 text-teal-4 font-semibold uppercase tracking-widest text-xs py-3.5 group-hover:bg-teal-5/20 group-hover:border-teal-5/50 transition-all"
+        >
+          <span>View Full Details</span>
+          <IconArrowRight
+            size={15}
+            className="transition-transform group-hover:translate-x-1"
+          />
+        </div>
+
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="relative z-10 w-full flex items-center justify-center gap-3 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/10"
+        >
+          <IconBrandWhatsapp size={18} aria-hidden="true" />
+          Apply via WhatsApp
+        </a>
+      </div>
+    </motion.article>
   );
 }
 

@@ -186,10 +186,10 @@ export function JobList({ jobs }) {
                 <td className="px-4 py-4 align-middle">
                   <div className="flex items-center justify-end gap-1">
                     <Link
-                      href={`/jobs`}
+                      href={job.published && job.slug ? `/jobs/${job.slug}` : `/jobs`}
                       target="_blank"
                       className="p-2 rounded-lg hover:bg-white/5 text-white/40 hover:text-teal-4 transition-colors"
-                      title="View on site"
+                      title={job.published && job.slug ? "View job page" : "View job board"}
                     >
                       <IconExternalLink size={16} />
                     </Link>

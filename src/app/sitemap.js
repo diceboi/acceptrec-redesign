@@ -1,4 +1,5 @@
 import { getPublicPosts } from '@/lib/blog-data';
+import { getPublicJobs } from '@/lib/jobs-data';
 
 export default async function sitemap() {
   const baseUrl = 'https://www.acceptrec.co.uk';
@@ -94,5 +95,21 @@ export default async function sitemap() {
     // If blog data fails, continue with static pages only
   }
 
-  return [...staticEntries, ...blogEntries];
+  // Dynamic job adverts
+  let jobEntries = [];
+  try {
+    const jobs = await getPublicJobs();
+    jobEntries = jobs
+      .filter((job) => job.slug)
+      .map((job) => ({
+        url: `${baseUrl}/jobs/${job.slug}`,
+        lastModified: new Date(job.updatedAt || job.createdAt || Date.now()),
+        changeFrequency: 'daily',
+        priority: 0.8,
+      }));
+  } catch (e) {
+    // If job data fails, continue without dynamic job entries
+  }
+
+  return [...staticEntries, ...jobEntries, ...blogEntries];
 }

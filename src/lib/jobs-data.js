@@ -3,6 +3,51 @@
 import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
 
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function mapPublicJob(job) {
+  const isPermanent = job.contract_type?.toLowerCase() === "permanent";
+  const suffix = isPermanent ? "/annum" : "/hour";
+  const formatSal = (num) =>
+    isPermanent ? Number(num).toLocaleString("en-GB") : num.toString();
+
+  return {
+    id: job.id,
+    ref: job.ref || "",
+    title: job.title,
+    slug: job.slug,
+    location: job.location || "",
+    category: job.category || "",
+    jobType: job.job_type || "",
+    contractType: job.contract_type || "",
+    salaryFrom: job.salary_from,
+    salaryTo: job.salary_to,
+    salaryFix: job.salary_fix,
+    shortDescription: job.short_description || "",
+    longDescription: job.long_description || "",
+    requiredSkills: job.required_skills || "",
+    dailyDuties: job.daily_duties || "",
+    benefits: job.benefits || "",
+    shift: job.shift || "",
+    whatsappNumber: job.whatsapp_number || "447495995406",
+    positions: job.positions || 1,
+    createdAt: job.created_at || null,
+    updatedAt: job.updated_at || null,
+    // Derived pay label for display
+    pay: job.salary_fix
+      ? `£${formatSal(job.salary_fix)}${suffix}`
+      : job.salary_from && job.salary_to
+      ? `£${formatSal(job.salary_from)}–£${formatSal(job.salary_to)}${suffix}`
+      : job.salary_from
+      ? `£${formatSal(job.salary_from)}${suffix}`
+      : "",
+    // Numeric rate for filter slider (use fix or from)
+    payRate: isPermanent
+      ? (job.salary_fix ?? job.salary_from ?? 0) / 2080
+      : (job.salary_fix ?? job.salary_from ?? 0),
+  };
+}
+
 // ─── Public Queries ─────────────────────────────────────────────────────────
 
 export async function getPublicJobs() {
@@ -18,45 +63,71 @@ export async function getPublicJobs() {
     return [];
   }
 
-  return data.map((job) => {
-    const isPermanent = job.contract_type?.toLowerCase() === 'permanent';
-    const suffix = isPermanent ? '/annum' : '/hour';
-    const formatSal = (num) => isPermanent ? Number(num).toLocaleString('en-GB') : num.toString();
+  return data.map(mapPublicJob);
+}
 
-    return {
-      id: job.id,
-      ref: job.ref || "",
-      title: job.title,
-      slug: job.slug,
-      location: job.location || "",
-      category: job.category || "",
-      jobType: job.job_type || "",
-      contractType: job.contract_type || "",
-      salaryFrom: job.salary_from,
-      salaryTo: job.salary_to,
-      salaryFix: job.salary_fix,
-      shortDescription: job.short_description || "",
-      longDescription: job.long_description || "",
-      requiredSkills: job.required_skills || "",
-      dailyDuties: job.daily_duties || "",
-      benefits: job.benefits || "",
-      shift: job.shift || "",
-      whatsappNumber: job.whatsapp_number || "447495995406",
-      positions: job.positions || 1,
-      // Derived pay label for display
-      pay: job.salary_fix
-        ? `£${formatSal(job.salary_fix)}${suffix}`
-        : job.salary_from && job.salary_to
-        ? `£${formatSal(job.salary_from)}–£${formatSal(job.salary_to)}${suffix}`
-        : job.salary_from
-        ? `£${formatSal(job.salary_from)}${suffix}`
-        : "",
-      // Numeric rate for filter slider (use fix or from)
-      payRate: isPermanent 
-        ? (job.salary_fix ?? job.salary_from ?? 0) / 2080
-        : (job.salary_fix ?? job.salary_from ?? 0),
-    };
+export async function getPublicJobBySlug(slug) {
+  if (!slug) return null;
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("jobs")
+    .select("*")
+    .eq("slug", slug)
+    .eq("published", true)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Error fetching public job by slug:", error.message, error.code);
+    return null;
+  }
+
+  if (data) {
+    return mapPublicJob(data);
+  }
+
+  // Fallback for numeric ID URLs (e.g. if a job was created without a slug)
+  if (/^\d+$/.test(slug)) {
+    const { data: byId, error: idError } = await supabase
+      .from("jobs")
+      .select("*")
+      .eq("id", Number(slug))
+      .eq("published", true)
+      .maybeSingle();
+
+    if (!idError && byId) {
+      return mapPublicJob(byId);
+    }
+  }
+
+  return null;
+}
+
+export async function getRelatedPublicJobs(currentJob, limit = 3) {
+  const allJobs = await getPublicJobs();
+  const others = allJobs.filter((j) => j.id !== currentJob.id);
+
+  const currentCategories = new Set(
+    (currentJob.category || "")
+      .split(",")
+      .map((c) => c.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const currentLocation = (currentJob.location || "").toLowerCase();
+
+  const scored = others.map((job) => {
+    let score = 0;
+    const jobCats = (job.category || "")
+      .split(",")
+      .map((c) => c.trim().toLowerCase())
+      .filter(Boolean);
+    if (jobCats.some((c) => currentCategories.has(c))) score += 2;
+    if (currentLocation && (job.location || "").toLowerCase() === currentLocation) score += 1;
+    return { job, score };
   });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((item) => item.job);
 }
 
 // ─── Admin Queries ────────────────────────────────────────────────────────────
@@ -211,6 +282,8 @@ export async function createJob(job) {
   if (error) return { error: error.message };
   revalidatePath("/admin/jobs");
   revalidatePath("/jobs");
+  revalidatePath("/jobs/[slug]", "page");
+  revalidatePath("/sitemap.xml");
   return { success: true, data };
 }
 
@@ -248,6 +321,8 @@ export async function updateJob(id, updates) {
   if (error) return { error: error.message };
   revalidatePath("/admin/jobs");
   revalidatePath("/jobs");
+  revalidatePath("/jobs/[slug]", "page");
+  revalidatePath("/sitemap.xml");
   return { success: true };
 }
 
@@ -258,5 +333,7 @@ export async function deleteJob(id) {
   if (error) throw new Error(error.message);
   revalidatePath("/admin/jobs");
   revalidatePath("/jobs");
+  revalidatePath("/jobs/[slug]", "page");
+  revalidatePath("/sitemap.xml");
   return { success: true };
 }
