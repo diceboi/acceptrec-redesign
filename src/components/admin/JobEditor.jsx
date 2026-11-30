@@ -128,6 +128,7 @@ const ROLE_CODES = [
   { keywords: ["warehouse", "wh "], code: "WH" },
   { keywords: ["picker", "packer", "pk "], code: "PK" },
   { keywords: ["production"], code: "PROD" },
+  { keywords: ["engineer", "engineering", "maintenance", "cnc", "welder", "fabricator", "electrician", "machinist"], code: "ENG" },
   { keywords: ["general", "gen "], code: "GEN" },
   { keywords: ["admin", "office"], code: "ADM" },
 ];
@@ -305,7 +306,7 @@ export function JobEditor({ job, isNew }) {
                     onClick={() => setErrorPopup(null)}
                     className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                   >
-                    Okay, I'll fix it
+                    Okay, I&apos;ll fix it
                   </button>
                 </div>
               </div>
@@ -544,11 +545,23 @@ export function JobEditor({ job, isNew }) {
               <label className={labelClass}>Category</label>
               <input
                 type="text"
+                list="job-categories"
                 value={form.category}
                 onChange={(e) => update("category", e.target.value)}
                 className={inputClass}
-                placeholder="Driving, Warehouse, Production..."
+                placeholder="Driving, Warehouse, Production, Engineering..."
               />
+              <datalist id="job-categories">
+                <option value="Warehouse" />
+                <option value="Driving" />
+                <option value="Logistics & Transportation" />
+                <option value="Production" />
+                <option value="Manufacturing" />
+                <option value="Engineering" />
+              </datalist>
+              <p className="text-[11px] text-white/35 mt-1.5 leading-relaxed">
+                Jobs in the <span className="text-teal-4">Engineering</span> category automatically use the Engineering CV application form instead of WhatsApp.
+              </p>
             </div>
             <div>
               <label className={labelClass}>Job Type</label>

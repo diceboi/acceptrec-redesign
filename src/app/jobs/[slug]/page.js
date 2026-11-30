@@ -26,6 +26,7 @@ import {
   formatLabel,
   getJobPath,
   hasVisibleHtmlContent,
+  isEngineeringJob,
   mapSchemaEmploymentTypes,
   parseCategories,
   parseRichList,
@@ -33,6 +34,7 @@ import {
   stripHtml,
 } from "@/lib/job-utils";
 import { JobShareButton } from "./JobShareButton";
+import { EngineeringApplicationForm } from "./EngineeringApplicationForm";
 
 export const revalidate = 60;
 
@@ -185,7 +187,10 @@ export default async function JobDetailPage({ params }) {
   const showLongDescription = hasVisibleHtmlContent(sanitizedLongDescription);
 
   const canonicalUrl = `${SITE_URL}${getJobPath(job)}`;
-  const whatsappUrl = buildWhatsAppApplyUrl(job, canonicalUrl);
+  const isEngineering = isEngineeringJob(job);
+  const whatsappUrl = isEngineering
+    ? ""
+    : buildWhatsAppApplyUrl(job, canonicalUrl);
 
   const postedDate = job.createdAt
     ? new Date(job.createdAt).toLocaleDateString("en-GB", {
@@ -544,6 +549,20 @@ export default async function JobDetailPage({ params }) {
                     />
                   </div>
                 )}
+
+                {/* Engineering Application Form (replaces WhatsApp for Engineering jobs) */}
+                {isEngineering && (
+                  <EngineeringApplicationForm
+                    job={{
+                      id: job.id,
+                      title: job.title,
+                      ref: job.ref,
+                      location: cleanLocation,
+                      pay: job.pay,
+                    }}
+                    canonicalUrl={canonicalUrl}
+                  />
+                )}
               </article>
 
               {/* Right Column: Sticky Apply & Summary Sidebar */}
@@ -555,35 +574,48 @@ export default async function JobDetailPage({ params }) {
                 <div className="glass-card rounded-2xl p-6 sm:p-7 border border-teal-5/30 teal-glow-sm">
                   <div className="mb-6">
                     <p className="text-xs font-semibold uppercase tracking-widest text-teal-4 mb-1.5">
-                      Quick Application
+                      {isEngineering ? "Engineering Desk" : "Quick Application"}
                     </p>
                     <h2 className="text-xl font-semibold text-white tracking-tight">
                       Interested in this role?
                     </h2>
                     <p className="text-sm text-white/60 mt-1.5 leading-relaxed">
-                      Message our team directly on WhatsApp or complete our
-                      2-minute online registration form.
+                      {isEngineering
+                        ? "Apply directly using the form below with your CV. Our Engineering consultants will review your application."
+                        : "Message our team directly on WhatsApp or complete our 2-minute online registration form."}
                     </p>
                   </div>
 
                   <div className="space-y-3">
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full flex items-center justify-center gap-3 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 px-5 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/15"
-                    >
-                      <IconBrandWhatsapp size={19} aria-hidden="true" />
-                      <span>Apply via WhatsApp</span>
-                    </a>
+                    {isEngineering ? (
+                      <a
+                        href="#apply"
+                        className="w-full flex items-center justify-center gap-2.5 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 px-5 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/15"
+                      >
+                        <span>Apply Now</span>
+                        <IconArrowRight size={16} aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <>
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full flex items-center justify-center gap-3 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 px-5 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/15"
+                        >
+                          <IconBrandWhatsapp size={19} aria-hidden="true" />
+                          <span>Apply via WhatsApp</span>
+                        </a>
 
-                    <Link
-                      href="/registration"
-                      className="w-full flex items-center justify-center gap-2 rounded-full border border-teal-5/35 bg-teal-5/10 text-teal-4 font-semibold uppercase tracking-widest text-xs py-4 px-5 hover:bg-teal-5/20 transition-colors"
-                    >
-                      <span>Register Online</span>
-                      <IconArrowRight size={15} aria-hidden="true" />
-                    </Link>
+                        <Link
+                          href="/registration"
+                          className="w-full flex items-center justify-center gap-2 rounded-full border border-teal-5/35 bg-teal-5/10 text-teal-4 font-semibold uppercase tracking-widest text-xs py-4 px-5 hover:bg-teal-5/20 transition-colors"
+                        >
+                          <span>Register Online</span>
+                          <IconArrowRight size={15} aria-hidden="true" />
+                        </Link>
+                      </>
+                    )}
 
                     <JobShareButton title={job.title} url={canonicalUrl} />
                   </div>

@@ -19,6 +19,7 @@ import {
   buildWhatsAppApplyUrl,
   extractListItems,
   getJobPath,
+  isEngineeringJob,
   stripHtml,
 } from "@/lib/job-utils";
 
@@ -28,7 +29,8 @@ function JobCard({ job, index }) {
   const cleanShift = stripHtml(job.shift);
   const cleanLocation = stripHtml(job.location);
   const jobHref = getJobPath(job);
-  const whatsappUrl = buildWhatsAppApplyUrl(job);
+  const isEngineering = isEngineeringJob(job);
+  const whatsappUrl = isEngineering ? "" : buildWhatsAppApplyUrl(job);
 
   // Parse requirements: prefer requiredSkills HTML, fallback to shortDescription
   const requirements = job.requiredSkills
@@ -120,15 +122,25 @@ function JobCard({ job, index }) {
           />
         </div>
 
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="relative z-10 w-full flex items-center justify-center gap-3 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/10"
-        >
-          <IconBrandWhatsapp size={18} aria-hidden="true" />
-          Apply via WhatsApp
-        </a>
+        {isEngineering ? (
+          <Link
+            href={`${jobHref}#apply`}
+            className="relative z-10 w-full flex items-center justify-center gap-2.5 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/10"
+          >
+            <span>Apply Now</span>
+            <IconArrowRight size={16} aria-hidden="true" />
+          </Link>
+        ) : (
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="relative z-10 w-full flex items-center justify-center gap-3 bg-teal-5 text-black font-semibold uppercase tracking-widest text-xs py-4 rounded-full hover:bg-white transition-all shadow-lg shadow-teal-5/10"
+          >
+            <IconBrandWhatsapp size={18} aria-hidden="true" />
+            Apply via WhatsApp
+          </a>
+        )}
       </div>
     </motion.article>
   );

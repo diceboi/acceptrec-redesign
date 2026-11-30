@@ -236,3 +236,82 @@ export function mapSchemaEmploymentTypes(job) {
 
   return types.size > 0 ? Array.from(types) : ["FULL_TIME"];
 }
+
+/** Check whether a job belongs to the Engineering sector/category */
+export function isEngineeringJob(job) {
+  if (!job) return false;
+  const categories = parseCategories(job.category);
+  return categories.some((cat) => /\bengineer(?:ing)?\b/i.test(cat));
+}
+
+// ─── Application Form Validators ───────────────────────────────────────────
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const UK_POSTCODE_REGEX =
+  /^([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|GIR\s*0AA)$/i;
+
+export function isValidEmail(value) {
+  if (!value || typeof value !== "string") return false;
+  return EMAIL_REGEX.test(value.trim());
+}
+
+/**
+ * Validates UK phone numbers (0..., +44..., 0044...) and valid international
+ * numbers (10–15 digits) while rejecting letters or invalid characters.
+ */
+export function isValidPhoneNumber(value) {
+  if (!value || typeof value !== "string") return false;
+  const trimmed = value.trim();
+  // Only allow digits, spaces, hyphens, parentheses, and an optional leading +
+  if (!/^\+?[\d\s\-()]+$/.test(trimmed)) return false;
+
+  const digits = trimmed.replace(/\D/g, "");
+
+  // UK numbers starting with 0 should be 10 or 11 digits (e.g. 07xxx xxxxxx, 0116 xxx xxxx)
+  if (trimmed.startsWith("0") && !trimmed.startsWith("00")) {
+    return digits.length === 10 || digits.length === 11;
+  }
+
+  // UK international format (+44 or 0044)
+  if (trimmed.startsWith("+44")) {
+    return digits.length === 11 || digits.length === 12;
+  }
+  if (trimmed.startsWith("0044")) {
+    return digits.length === 13 || digits.length === 14;
+  }
+
+  // General international E.164 range (10–15 digits)
+  return digits.length >= 10 && digits.length <= 15;
+}
+
+export function isValidUkPostcode(value) {
+  if (!value || typeof value !== "string") return false;
+  return UK_POSTCODE_REGEX.test(value.trim());
+}
+
+export function formatUkPostcode(value) {
+  if (!value || typeof value !== "string") return "";
+  const compact = value.replace(/\s+/g, "").toUpperCase();
+  if (compact.length < 5) return compact;
+  return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
+}
+
+export const ALLOWED_CV_EXTENSIONS = [".pdf", ".doc", ".docx", ".rtf", ".txt"];
+export const MAX_CV_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export function isAllowedCvFilename(filename) {
+  if (!filename || typeof filename !== "string") return false;
+  const lower = filename.toLowerCase();
+  return ALLOWED_CV_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+/** Escape plain text for safe interpolation into HTML emails */
+export function escapeHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
