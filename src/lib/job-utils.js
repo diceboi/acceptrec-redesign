@@ -23,20 +23,19 @@ const NAMED_ENTITIES = {
 /** Decode common named and numeric HTML entities */
 export function decodeHtmlEntities(text) {
   if (!text) return "";
-  return text
-    .replace(/&[a-z]+;|&#\d+;|&#x[0-9a-f]+;/gi, (entity) => {
-      const lower = entity.toLowerCase();
-      if (NAMED_ENTITIES[lower]) return NAMED_ENTITIES[lower];
-      if (lower.startsWith("&#x")) {
-        const code = parseInt(lower.slice(3, -1), 16);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
-      }
-      if (lower.startsWith("&#")) {
-        const code = parseInt(lower.slice(2, -1), 10);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
-      }
-      return entity;
-    });
+  return text.replace(/&[a-z]+;|&#\d+;|&#x[0-9a-f]+;/gi, (entity) => {
+    const lower = entity.toLowerCase();
+    if (NAMED_ENTITIES[lower]) return NAMED_ENTITIES[lower];
+    if (lower.startsWith("&#x")) {
+      const code = parseInt(lower.slice(3, -1), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
+    }
+    if (lower.startsWith("&#")) {
+      const code = parseInt(lower.slice(2, -1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
+    }
+    return entity;
+  });
 }
 
 /** Strip HTML tags and decode entities */
@@ -117,53 +116,67 @@ export function sanitizeJobHtml(html) {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(
       /<(script|style|iframe|object|embed|applet|form|input|button|textarea|select|svg|math|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,
-      ""
+      "",
     )
     .replace(
       /<(script|style|iframe|object|embed|applet|form|input|button|textarea|select|svg|math|meta|link|base)\b[^>]*\/?>/gi,
-      ""
+      "",
     );
 
   // Filter remaining tags against allowlist
-  cleaned = cleaned.replace(/<\/?([a-z0-9]+)\b([^>]*)>/gi, (match, rawTag, rawAttrs) => {
-    const tag = rawTag.toLowerCase();
-    const isClosing = match.startsWith("</");
+  cleaned = cleaned.replace(
+    /<\/?([a-z0-9]+)\b([^>]*)>/gi,
+    (match, rawTag, rawAttrs) => {
+      const tag = rawTag.toLowerCase();
+      const isClosing = match.startsWith("</");
 
-    if (!ALLOWED_TAGS.has(tag)) {
-      return "";
-    }
-
-    if (isClosing) {
-      return tag === "br" || tag === "hr" ? "" : `</${tag}>`;
-    }
-
-    if (tag === "br" || tag === "hr") {
-      return `<${tag} />`;
-    }
-
-    if (tag === "a") {
-      const hrefMatch = rawAttrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      const rawHref = (hrefMatch?.[1] || hrefMatch?.[2] || hrefMatch?.[3] || "").trim();
-      const decodedHref = decodeHtmlEntities(rawHref).replace(/[\u0000-\u001F\s]+/g, "");
-      const isSafeHref =
-        /^(https?:\/\/|mailto:|tel:|\/)/i.test(decodedHref);
-
-      if (!isSafeHref) {
-        return "<a>";
+      if (!ALLOWED_TAGS.has(tag)) {
+        return "";
       }
 
-      const safeHref = rawHref.replace(/"/g, "&quot;");
-      const isExternal = /^https?:\/\//i.test(decodedHref);
-      return isExternal
-        ? `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">`
-        : `<a href="${safeHref}">`;
-    }
+      if (isClosing) {
+        return tag === "br" || tag === "hr" ? "" : `</${tag}>`;
+      }
 
-    return `<${tag}>`;
-  });
+      if (tag === "br" || tag === "hr") {
+        return `<${tag} />`;
+      }
+
+      if (tag === "a") {
+        const hrefMatch = rawAttrs.match(
+          /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i,
+        );
+        const rawHref = (
+          hrefMatch?.[1] ||
+          hrefMatch?.[2] ||
+          hrefMatch?.[3] ||
+          ""
+        ).trim();
+        const decodedHref = decodeHtmlEntities(rawHref).replace(
+          /[\u0000-\u001F\s]+/g,
+          "",
+        );
+        const isSafeHref = /^(https?:\/\/|mailto:|tel:|\/)/i.test(decodedHref);
+
+        if (!isSafeHref) {
+          return "<a>";
+        }
+
+        const safeHref = rawHref.replace(/"/g, "&quot;");
+        const isExternal = /^https?:\/\//i.test(decodedHref);
+        return isExternal
+          ? `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">`
+          : `<a href="${safeHref}">`;
+      }
+
+      return `<${tag}>`;
+    },
+  );
 
   // Remove empty paragraphs like <p></p> or <p>&nbsp;</p>
-  cleaned = cleaned.replace(/<p>\s*(?:&nbsp;|<br\s*\/?>|\s)*<\/p>/gi, "").trim();
+  cleaned = cleaned
+    .replace(/<p>\s*(?:&nbsp;|<br\s*\/?>|\s)*<\/p>/gi, "")
+    .trim();
 
   return cleaned;
 }
@@ -196,7 +209,9 @@ export function parseCategories(category) {
 
 /** Build the public URL path for a job advert */
 export function getJobPath(job) {
-  const segment = job?.slug ? encodeURIComponent(job.slug) : String(job?.id ?? "");
+  const segment = job?.slug
+    ? encodeURIComponent(job.slug)
+    : String(job?.id ?? "");
   return `/jobs/${segment}`;
 }
 
@@ -247,8 +262,7 @@ export function isEngineeringJob(job) {
 // ─── Application Form Validators ───────────────────────────────────────────
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const UK_POSTCODE_REGEX =
-  /^([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|GIR\s*0AA)$/i;
+const UK_POSTCODE_REGEX = /^([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|GIR\s*0AA)$/i;
 
 export function isValidEmail(value) {
   if (!value || typeof value !== "string") return false;
@@ -297,7 +311,10 @@ export function formatUkPostcode(value) {
 }
 
 export const ALLOWED_CV_EXTENSIONS = [".pdf", ".doc", ".docx", ".rtf", ".txt"];
-export const MAX_CV_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+// Vercel serverless functions enforce a 4.5 MB request body limit (4,500,000 bytes),
+// so cap CV uploads at 4 MB to leave safe headroom for multipart boundaries and form fields.
+export const MAX_CV_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
+export const MAX_CV_SIZE_LABEL = "4 MB";
 
 export function isAllowedCvFilename(filename) {
   if (!filename || typeof filename !== "string") return false;

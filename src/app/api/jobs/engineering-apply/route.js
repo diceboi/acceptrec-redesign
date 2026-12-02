@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import {
   ALLOWED_CV_EXTENSIONS,
   MAX_CV_SIZE_BYTES,
+  MAX_CV_SIZE_LABEL,
   escapeHtml,
   formatUkPostcode,
   isAllowedCvFilename,
@@ -10,6 +11,9 @@ import {
   isValidPhoneNumber,
   isValidUkPostcode,
 } from "@/lib/job-utils";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
 
 const ENGINEERING_EMAIL =
   process.env.ENGINEERING_APPLICATION_EMAIL ||
@@ -36,7 +40,7 @@ async function verifyTurnstileToken(token) {
           secret: process.env.TURNSTILE_SECRET_KEY,
           response: token,
         }).toString(),
-      }
+      },
     );
     const outcome = await response.json();
     return Boolean(outcome.success);
@@ -110,12 +114,12 @@ function buildApplicationEmailHtml(data) {
           ${row(
             "Contact Number",
             `<a href="${escapeHtml(telHref)}" style="color: #008888; text-decoration: none; font-weight: 600;">${escapeHtml(data.contactNumber)}</a>`,
-            true
+            true,
           )}
           ${row(
             "Email Address",
             `<a href="${escapeHtml(mailHref)}" style="color: #008888; text-decoration: none; font-weight: 600;">${escapeHtml(data.email)}</a>`,
-            true
+            true,
           )}
           ${row("Postcode", data.postcode)}
           ${row("CV Attached", `${data.cvFilename} (${formatFileSize(data.cvSize)})`)}
@@ -124,8 +128,11 @@ function buildApplicationEmailHtml(data) {
           ${row("Notice Period", data.noticePeriod)}
           ${row(
             "Availability for Interview",
-            escapeHtml(data.interviewAvailability || "Not specified").replace(/\n/g, "<br />"),
-            true
+            escapeHtml(data.interviewAvailability || "Not specified").replace(
+              /\n/g,
+              "<br />",
+            ),
+            true,
           )}
         </tbody>
       </table>
@@ -159,8 +166,11 @@ export async function POST(request) {
     const isHuman = await verifyTurnstileToken(turnstileToken);
     if (!isHuman) {
       return NextResponse.json(
-        { error: "Spam verification failed. Please complete the check and try again." },
-        { status: 400 }
+        {
+          error:
+            "Spam verification failed. Please complete the check and try again.",
+        },
+        { status: 400 },
       );
     }
 
@@ -169,10 +179,16 @@ export async function POST(request) {
     const contactNumber = String(formData.get("contactNumber") || "").trim();
     const email = String(formData.get("email") || "").trim();
     const rawPostcode = String(formData.get("postcode") || "").trim();
-    const jobTitleLookingFor = String(formData.get("jobTitleLookingFor") || "").trim();
-    const salaryExpectation = String(formData.get("salaryExpectation") || "").trim();
+    const jobTitleLookingFor = String(
+      formData.get("jobTitleLookingFor") || "",
+    ).trim();
+    const salaryExpectation = String(
+      formData.get("salaryExpectation") || "",
+    ).trim();
     const noticePeriod = String(formData.get("noticePeriod") || "").trim();
-    const interviewAvailability = String(formData.get("interviewAvailability") || "").trim();
+    const interviewAvailability = String(
+      formData.get("interviewAvailability") || "",
+    ).trim();
 
     // Job context fields
     const jobTitle = String(formData.get("jobTitle") || "").trim();
@@ -197,8 +213,7 @@ export async function POST(request) {
       fieldErrors.email = "Please enter a valid email address.";
     }
     if (!isValidUkPostcode(rawPostcode)) {
-      fieldErrors.postcode =
-        "Please enter a valid UK postcode (e.g. LE1 5XY).";
+      fieldErrors.postcode = "Please enter a valid UK postcode (e.g. LE1 5XY).";
     }
 
     const isValidFile =
@@ -212,7 +227,7 @@ export async function POST(request) {
     } else if (!isAllowedCvFilename(cvFile.name)) {
       fieldErrors.cv = `Unsupported file format. Please upload ${ALLOWED_CV_EXTENSIONS.join(", ")}.`;
     } else if (cvFile.size > MAX_CV_SIZE_BYTES) {
-      fieldErrors.cv = "CV file must be 10 MB or smaller.";
+      fieldErrors.cv = `CV file must be ${MAX_CV_SIZE_LABEL} or smaller.`;
     }
 
     if (Object.keys(fieldErrors).length > 0) {
@@ -221,12 +236,15 @@ export async function POST(request) {
           error: "Please check the highlighted fields and try again.",
           fieldErrors,
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const postcode = formatUkPostcode(rawPostcode);
-    const safeFilename = (cvFile.name || "cv.pdf").replace(/[^a-zA-Z0-9._ -]/g, "_");
+    const safeFilename = (cvFile.name || "cv.pdf").replace(
+      /[^a-zA-Z0-9._ -]/g,
+      "_",
+    );
     const cvBuffer = Buffer.from(await cvFile.arrayBuffer());
 
     const applicationData = {
@@ -249,10 +267,15 @@ export async function POST(request) {
 
     // 5. Send Email to engineering@acceptrec.co.uk with CV attachment
     if (!process.env.RESEND_API_KEY) {
-      console.error("RESEND_API_KEY is missing — cannot send engineering application email.");
+      console.error(
+        "RESEND_API_KEY is missing — cannot send engineering application email.",
+      );
       return NextResponse.json(
-        { error: "Application delivery is temporarily unavailable. Please try again later." },
-        { status: 500 }
+        {
+          error:
+            "Application delivery is temporarily unavailable. Please try again later.",
+        },
+        { status: 500 },
       );
     }
 
@@ -273,28 +296,39 @@ export async function POST(request) {
       attachments: [
         {
           filename: safeFilename,
-          content: cvBuffer,
+          content: cvBuffer.toString("base64"),
+          ...(cvFile.type ? { contentType: cvFile.type } : {}),
         },
       ],
     });
 
     if (emailResult.error) {
-      console.error("Resend error (Engineering Application):", emailResult.error);
+      console.error(
+        "Resend error (Engineering Application):",
+        emailResult.error,
+      );
       return NextResponse.json(
-        { error: "We couldn't submit your application right now. Please try again shortly." },
-        { status: 500 }
+        {
+          error:
+            "We couldn't submit your application right now. Please try again shortly.",
+        },
+        { status: 500 },
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: "Your application has been sent to our Engineering recruitment team.",
+      message:
+        "Your application has been sent to our Engineering recruitment team.",
     });
   } catch (err) {
     console.error("Engineering application route error:", err);
     return NextResponse.json(
-      { error: "An unexpected error occurred while submitting your application." },
-      { status: 500 }
+      {
+        error:
+          "An unexpected error occurred while submitting your application.",
+      },
+      { status: 500 },
     );
   }
 }

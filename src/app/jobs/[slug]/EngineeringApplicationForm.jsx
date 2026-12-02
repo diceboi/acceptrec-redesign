@@ -17,6 +17,7 @@ import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import {
   ALLOWED_CV_EXTENSIONS,
   MAX_CV_SIZE_BYTES,
+  MAX_CV_SIZE_LABEL,
   formatUkPostcode,
   isAllowedCvFilename,
   isValidEmail,
@@ -58,6 +59,7 @@ export function EngineeringApplicationForm({ job, canonicalUrl }) {
   const [touched, setTouched] = useState({});
   const [isDragging, setIsDragging] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileKey, setTurnstileKey] = useState(0);
   const [status, setStatus] = useState("idle"); // "idle" | "submitting" | "success" | "error"
   const [serverError, setServerError] = useState("");
 
@@ -100,11 +102,14 @@ export function EngineeringApplicationForm({ job, canonicalUrl }) {
         if (!file) {
           return "Please attach your CV.";
         }
+        if (file.size === 0) {
+          return "The selected CV file is empty. Please attach a valid file.";
+        }
         if (!isAllowedCvFilename(file.name)) {
           return `Please upload a ${ALLOWED_CV_EXTENSIONS.join(", ")} file.`;
         }
         if (file.size > MAX_CV_SIZE_BYTES) {
-          return "Your CV file must be 10 MB or smaller.";
+          return `Your CV file must be ${MAX_CV_SIZE_LABEL} or smaller.`;
         }
         return "";
       default:
@@ -261,15 +266,38 @@ export function EngineeringApplicationForm({ job, canonicalUrl }) {
         body: payload,
       });
 
-      const data = await response.json();
+      const rawBody = await response.text();
+      let data = null;
+      if (rawBody) {
+        try {
+          data = JSON.parse(rawBody);
+        } catch {
+          data = null;
+        }
+      }
 
       if (!response.ok) {
-        if (data.fieldErrors) {
+        // Turnstile tokens are single-use; refresh the widget so the user can retry cleanly
+        setTurnstileToken("");
+        setTurnstileKey((k) => k + 1);
+
+        if (response.status === 413) {
+          const sizeError = `Your CV file is too large to upload. Please attach a file that is ${MAX_CV_SIZE_LABEL} or smaller.`;
+          setErrors((prev) => ({ ...prev, cv: sizeError }));
+          focusFirstInvalid({ cv: sizeError });
+          setServerError(sizeError);
+          setStatus("error");
+          return;
+        }
+
+        if (data?.fieldErrors) {
           setErrors(data.fieldErrors);
           focusFirstInvalid(data.fieldErrors);
         }
+
         setServerError(
-          data.error || "Something went wrong. Please check your details and try again."
+          data?.error ||
+            "We couldn't submit your application right now. Please check your details and try again."
         );
         setStatus("error");
         return;
@@ -278,13 +306,17 @@ export function EngineeringApplicationForm({ job, canonicalUrl }) {
       setStatus("success");
       setValues(INITIAL_VALUES);
       setCvFile(null);
+      setTurnstileToken("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       requestAnimationFrame(() => {
         successRef.current?.focus();
       });
-    } catch {
+    } catch (err) {
+      console.error("Engineering application submission failed:", err);
+      setTurnstileToken("");
+      setTurnstileKey((k) => k + 1);
       setServerError(
-        "Network error while submitting your application. Please try again."
+        "Network error while submitting your application. Please check your connection and try again."
       );
       setStatus("error");
     }
@@ -717,7 +749,7 @@ export function EngineeringApplicationForm({ job, canonicalUrl }) {
                     id="eng-cv-hint"
                     className="text-xs text-slate-500 dark:text-white/45"
                   >
-                    Accepted formats: PDF, DOC, DOCX, RTF, TXT (max 10 MB)
+                    Accepted formats: PDF, DOC, DOCX, RTF, TXT (max {MAX_CV_SIZE_LABEL})
                   </div>
                 </label>
               )}
@@ -826,6 +858,7 @@ export function EngineeringApplicationForm({ job, canonicalUrl }) {
 
         {/* Cloudflare Turnstile */}
         <TurnstileWidget
+          key={turnstileKey}
           onSuccess={(token) => setTurnstileToken(token)}
           onExpire={() => setTurnstileToken("")}
           onError={() => setTurnstileToken("")}
