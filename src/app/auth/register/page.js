@@ -5,7 +5,7 @@ import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { IconMail, IconLock, IconUserPlus } from "@tabler/icons-react";
-import { notifyAccessRequest } from "@/app/actions/slack";
+import { notifyAccessRequest } from "@/app/actions/notifications";
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
@@ -34,8 +34,8 @@ export default function RegisterPage() {
     } else {
       try {
         await notifyAccessRequest(email);
-      } catch (slackError) {
-        console.error("Slack notification error:", slackError);
+      } catch (notifyError) {
+        console.error("Admin notification error:", notifyError);
       }
       router.push("/auth/pending");
     }

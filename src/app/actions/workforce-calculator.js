@@ -1,9 +1,7 @@
 "use server";
 
 import { Resend } from "resend";
-import { sendSlackMessage } from "./slack";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import { notifyWorkforceCalculatorLead } from "./notifications";
 
 export async function submitWorkforceCalculatorLead(payload) {
   try {
@@ -16,9 +14,6 @@ export async function submitWorkforceCalculatorLead(payload) {
     }
 
     const isReview = contact.form_intent === "workforce_cost_review";
-    const title = isReview
-      ? "📋 New Workforce Cost Review Request"
-      : "📧 Calculator Result Email Request";
 
     const formatMoney = (val) =>
       val !== undefined && val !== null
@@ -33,161 +28,21 @@ export async function submitWorkforceCalculatorLead(payload) {
       return "£0";
     };
 
-    // 2. Build Slack blocks
-    const blocks = [
-      {
-        type: "header",
-        text: {
-          type: "plain_text",
-          text: title,
-          emoji: true,
-        },
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Name:*\n${contact.firstName || ""} ${contact.lastName || ""}`.trim(),
-          },
-          {
-            type: "mrkdwn",
-            text: `*Company:*\n${contact.company || "N/A"}`,
-          },
-        ],
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Email:*\n${contact.email || "N/A"}`,
-          },
-          {
-            type: "mrkdwn",
-            text: `*Phone:*\n${contact.phone || "Not provided"}`,
-          },
-        ],
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Job Title:*\n${contact.jobTitle || "Not provided"}`,
-          },
-          {
-            type: "mrkdwn",
-            text: `*Intent:*\n${isReview ? "Workforce Cost Review" : "Email Result"}`,
-          },
-        ],
-      },
-      {
-        type: "divider",
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: "*📊 Calculation Summary:*",
-        },
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Agency Margin:*\n${formatMoney(calculation.annual_agency_margin)}`,
-          },
-          {
-            type: "mrkdwn",
-            text: `*Admin / Headcount Value:*\n${formatMoney(calculation.administration_headcount_value)}`,
-          },
-        ],
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Attrition Saving:*\n${formatMoney(calculation.attrition_value)} (${calculation.prevented_early_leavers || 0} prevented leavers)`,
-          },
-          {
-            type: "mrkdwn",
-            text: `*Total Potential Value:*\n${formatMoney(calculation.total_potential_value)}`,
-          },
-        ],
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Net Value After Margin:*\n${formatMoney(calculation.net_potential_value)}`,
-          },
-          {
-            type: "mrkdwn",
-            text: `*Value Multiple:*\n${calculation.value_multiple ? calculation.value_multiple + "x" : "N/A"}`,
-          },
-        ],
-      },
-      {
-        type: "section",
-        fields: [
-          {
-            type: "mrkdwn",
-            text: `*Admin Scenario:*\n${calculation.admin_scenario || "N/A"}`,
-          },
-          {
-            type: "mrkdwn",
-            text: `*Attrition Known:*\n${calculation.attrition_information_known ? "Yes" : "No (Information gap)"}`,
-          },
-        ],
-      },
-    ];
-
-    if (contact.message) {
-      blocks.push({
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Message:*\n${contact.message}`,
-        },
-      });
-    }
-
-    // Campaign attribution
-    const utmDetails = [
-      attribution.campaign_id ? `ID: ${attribution.campaign_id}` : null,
-      attribution.utm_source ? `Source: ${attribution.utm_source}` : null,
-      attribution.utm_medium ? `Medium: ${attribution.utm_medium}` : null,
-      attribution.utm_campaign ? `Campaign: ${attribution.utm_campaign}` : null,
-      attribution.utm_content ? `Content: ${attribution.utm_content}` : null,
-      attribution.landing_url ? `URL: ${attribution.landing_url}` : null,
-    ]
-      .filter(Boolean)
-      .join(" | ");
-
-    if (utmDetails) {
-      blocks.push({
-        type: "context",
-        elements: [
-          {
-            type: "mrkdwn",
-            text: `📍 *Attribution:* ${utmDetails}`,
-          },
-        ],
-      });
-    }
-
-    // 3. Send Slack notification (background-friendly, non-blocking if fails)
+    // 2. Send internal lead notification email to sales@acceptrec.co.uk
     try {
-      await sendSlackMessage(blocks);
-    } catch (slackErr) {
-      console.warn("Slack notification warning:", slackErr.message);
+      const salesResult = await notifyWorkforceCalculatorLead({
+        contact,
+        calculation,
+        attribution,
+      });
+      if (!salesResult?.success) {
+        console.warn("Sales lead email warning:", salesResult?.error);
+      }
+    } catch (salesErr) {
+      console.warn("Sales lead email warning:", salesErr.message);
     }
 
-    // 4. Send Email via Resend
+    // 3. Send confirmation email to prospect via Resend
     if (contact.email) {
       const emailSubject = isReview
         ? `Workforce Cost Review Request Confirmation - Accept Recruitment`
@@ -294,18 +149,23 @@ export async function submitWorkforceCalculatorLead(payload) {
       `;
 
       try {
-        const emailResult = await resend.emails.send({
-          from: "Accept Recruitment <website@acceptrec.co.uk>",
-          to: [contact.email],
-          bcc: ["szasz.szabolcs1995@gmail.com", "admin@acceptrec.co.uk"],
-          subject: emailSubject,
-          html: emailHtml,
-        });
-
-        if (emailResult.error) {
-          console.error("Resend delivery error:", emailResult.error);
+        if (!process.env.RESEND_API_KEY) {
+          console.error("RESEND_API_KEY is missing — cannot send calculator confirmation email.");
         } else {
-          console.log("Resend delivery success, ID:", emailResult.data?.id);
+          const resend = new Resend(process.env.RESEND_API_KEY);
+          const emailResult = await resend.emails.send({
+            from: "Accept Recruitment <website@acceptrec.co.uk>",
+            to: [contact.email],
+            bcc: ["szasz.szabolcs1995@gmail.com", "admin@acceptrec.co.uk"],
+            subject: emailSubject,
+            html: emailHtml,
+          });
+
+          if (emailResult.error) {
+            console.error("Resend delivery error:", emailResult.error);
+          } else {
+            console.log("Resend delivery success, ID:", emailResult.data?.id);
+          }
         }
       } catch (emailErr) {
         console.error("Failed to send email via Resend:", emailErr);

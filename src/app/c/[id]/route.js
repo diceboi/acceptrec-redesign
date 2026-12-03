@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sendSlackMessage } from "@/app/actions/slack";
+import { notifyPrintCampaignVisit } from "@/app/actions/notifications";
 
 export async function GET(request, context) {
   const params = await context.params;
@@ -52,66 +52,23 @@ export async function GET(request, context) {
     }
   }
 
-  // 2. Notify Slack channel ONLY if valid campaign prospect was verified in sheet
+  // 2. Notify sales@acceptrec.co.uk ONLY if valid campaign prospect was verified in sheet
   if (!isBot && cleanId && sheetData?.status === "success") {
     try {
       const company = sheetData.company || "Unknown Company";
       const contact = sheetData.name || "Unknown Contact";
       const count = sheetData.count || 1;
 
-      const fields = [
-        {
-          type: "mrkdwn",
-          text: `*Company:*\n${company}`,
-        },
-        {
-          type: "mrkdwn",
-          text: `*Contact:*\n${contact}`,
-        },
-        {
-          type: "mrkdwn",
-          text: `*Campaign ID:*\n\`${cleanId}\``,
-        },
-        {
-          type: "mrkdwn",
-          text: `*Time (UK):*\n${ukTimeString}`,
-        },
-      ];
-
-      if (count > 1) {
-        fields.push({
-          type: "mrkdwn",
-          text: `*Visits:*\n${count}x`,
-        });
-      }
-
-      await sendSlackMessage([
-        {
-          type: "header",
-          text: {
-            type: "plain_text",
-            text: "📬 Print Campaign Link Opened!",
-            emoji: true,
-          },
-        },
-        {
-          type: "section",
-          fields,
-        },
-        {
-          type: "context",
-          elements: [
-            {
-              type: "mrkdwn",
-              text: `📍 *Source:* Royal Mail Print Campaign | Device: ${
-                userAgent.includes("Mobile") ? "📱 Mobile" : "💻 Desktop"
-              }${count > 1 ? ` | 🔄 Repeat Visitor (${count}th time)` : ""}`,
-            },
-          ],
-        },
-      ]);
-    } catch (slackErr) {
-      console.error("Failed to send Slack alert:", slackErr);
+      await notifyPrintCampaignVisit({
+        company,
+        contact,
+        campaignId: cleanId,
+        ukTimeString,
+        count,
+        isMobile: userAgent.includes("Mobile"),
+      });
+    } catch (notifyErr) {
+      console.error("Failed to send campaign email alert:", notifyErr);
     }
   } else if (!isBot && cleanId && sheetData?.status === "not_found") {
     console.warn(`[Print Campaign] Ignored scan for unknown campaign ID: "${cleanId}"`);

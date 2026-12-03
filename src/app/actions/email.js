@@ -1,6 +1,6 @@
 "use server";
 
-import { notifyGetStarted, notifyInnovation, notifyPayQuery } from './slack';
+import { notifyGetStarted, notifyInnovation, notifyPayQuery } from "./notifications";
 
 async function verifyTurnstileToken(token) {
   if (process.env.NODE_ENV === "development") {
@@ -43,8 +43,11 @@ export async function sendGetStartedEmail(formData) {
       return { success: false, error: "Spam validation failed. Please try again." };
     }
 
-    // Send to Slack
-    await notifyGetStarted(formData);
+    // Send email to sales@acceptrec.co.uk
+    const result = await notifyGetStarted(formData);
+    if (!result?.success) {
+      return { success: false, error: result?.error || "Failed to send inquiry email." };
+    }
 
     return { success: true };
   } catch (error) {
@@ -67,8 +70,11 @@ export async function sendInnovationEmail(formData) {
       return { success: false, error: "Spam validation failed. Please try again." };
     }
 
-    // Send to Slack
-    await notifyInnovation(formData);
+    // Send email to sales@acceptrec.co.uk
+    const result = await notifyInnovation(formData);
+    if (!result?.success) {
+      return { success: false, error: result?.error || "Failed to send application email." };
+    }
 
     return { success: true };
   } catch (error) {
@@ -91,8 +97,11 @@ export async function sendPayQueryEmail(formData) {
       return { success: false, error: "Spam validation failed. Please try again." };
     }
 
-    // Send to Slack
-    await notifyPayQuery(formData);
+    // Send email to payroll@acceptrec.co.uk
+    const result = await notifyPayQuery(formData);
+    if (!result?.success) {
+      return { success: false, error: result?.error || "Failed to send pay query email." };
+    }
 
     return { success: true };
   } catch (error) {

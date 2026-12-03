@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { IconSend, IconCheck, IconAlertCircle, IconLoader2 } from "@tabler/icons-react";
-import { notifyChangingSupplierEnquiry } from "@/app/actions/slack";
+import { notifyChangingSupplierEnquiry } from "@/app/actions/notifications";
 
 export function UrgentSalesEnquiryForm() {
   const [formData, setFormData] = useState({
@@ -34,14 +34,21 @@ export function UrgentSalesEnquiryForm() {
 
     try {
       const res = await notifyChangingSupplierEnquiry(formData);
-      if (res && res.success === false) {
-        // Even if webhook is unconfigured locally, keep friendly
-        console.warn("Slack dispatch note:", res.error);
+      if (!res?.success) {
+        console.error("Sales enquiry email dispatch failed:", res?.error);
+        setStatus("error");
+        setErrorMessage(
+          "We couldn't submit your enquiry right now. Please try again or call our team directly."
+        );
+        return;
       }
       setStatus("success");
     } catch (err) {
       console.error("Form submission error:", err);
-      setStatus("success"); // Graceful fallback
+      setStatus("error");
+      setErrorMessage(
+        "We couldn't submit your enquiry right now. Please try again or call our team directly."
+      );
     }
   };
 
